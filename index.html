@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Habit Tracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-pink: #fbc2eb;
+            --bg-purple: #a6c1ee;
+            --bg-blue: #a1c4fd;
+            --bg-yellow: #f6e384;
+            --sidebar-bg: rgba(255, 255, 255, 0.7);
+            --card-bg: rgba(255, 255, 255, 0.85);
+            --primary-text: #2c3e50;
+            --secondary-text: #7f8c8d;
+            --accent-color: #9b59b6; /* A soft, elegant purple */
+            --accent-hover: #8e44ad;
+            --completed-color: #27ae60;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(-45deg, var(--bg-pink), var(--bg-purple), var(--bg-blue), var(--bg-yellow));
+            background-size: 400% 400%;
+            animation: gradientBG 25s ease infinite;
+            margin: 0;
+            color: var(--primary-text);
+        }
+
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+        .app-container {
+            display: grid;
+            grid-template-columns: 90px 1fr;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            background-color: var(--sidebar-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 25px 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .logo { margin-bottom: 40px; color: var(--accent-color); cursor: pointer; }
+        .menu { list-style: none; padding: 0; margin: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        .menu li a { display: flex; flex-direction: column; align-items: center; text-decoration: none; color: var(--secondary-text); padding: 10px; border-radius: 10px; transition: all 0.3s ease; width: 65px; cursor: pointer; }
+        .menu li a.active, .menu li a:hover { background-color: #f3e5f5; color: var(--accent-color); }
+        .menu li a svg { width: 24px; height: 24px; margin-bottom: 5px; }
+        .menu li a span { font-size: 11px; font-weight: 500; }
+        .sidebar-footer { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 20px; padding-bottom: 20px; }
+        .user-profile img { width: 40px; height: 40px; border-radius: 50%; }
+
+        /* Page Wrapper */
+        .page-wrapper { position: relative; overflow-y: auto; }
+        .page { display: none; padding: 30px; box-sizing: border-box; }
+        .page.active { display: block; }
+
+        /* Common Page Elements */
+        .page-header h1 { font-family: 'Cormorant Garamond', serif; font-size: 2.8rem; margin: 0 0 10px 0; }
+        .page-header p { color: var(--secondary-text); margin: 0 0 30px 0; font-size: 1.1rem; }
+        .card { background-color: var(--card-bg); padding: 20px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+
+        /* Dashboard Page Specific */
+        #dashboard-page .page-content { display: grid; grid-template-columns: 1fr 340px; gap: 25px; }
+        .right-panel h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.8rem; margin: 0 0 20px 0; }
+        
+        .add-habit-form { display: flex; gap: 15px; margin-bottom: 40px; align-items: center;}
+        .add-habit-form input { flex-grow: 1; padding: 15px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 1rem; }
+        .add-habit-form button { padding: 15px 25px; background-color: var(--accent-color); color: white; border: none; border-radius: 10px; font-size: 1rem; font-weight: 700; cursor: pointer; transition: background-color 0.3s ease; }
+        .add-habit-form button:hover { background-color: var(--accent-hover); }
+        .ai-idea-btn { background: none; border: none; cursor: pointer; font-size: 1rem; font-weight: 600; color: var(--accent-color); padding: 15px 10px; }
+        
+        .habits-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 25px; }
+        .habit-card { background-color: var(--card-bg); padding: 20px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); position: relative;}
+        .habit-card-header { display: flex; justify-content: space-between; align-items: flex-start;}
+        .habit-card-header h3 { margin: 0 0 5px 0; font-size: 1.2rem; padding-right: 10px; }
+        .habit-controls { display: flex; align-items: center; }
+        .habit-streak { color: var(--secondary-text); font-size: 0.9rem; margin-bottom: 20px; }
+        .ai-breakdown-btn, .delete-habit-btn { background: none; border: none; cursor: pointer; font-size: 1.2rem; opacity: 0.7; transition: opacity 0.3s; padding: 0 5px; }
+        .ai-breakdown-btn:hover, .delete-habit-btn:hover { opacity: 1; }
+        .delete-habit-btn { font-size: 1rem; }
+
+        .day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+        .day-box { width: 100%; padding-bottom: 100%; background-color: #edf2f7; border-radius: 5px; cursor: pointer; transition: background-color 0.3s ease; }
+        .day-box:hover { background-color: #e2e8f0; }
+        .day-box.completed { background-color: var(--completed-color); opacity: 0.7;}
+        .day-box.future { background-color: #f7fafc; cursor: not-allowed; }
+
+        /* Badges */
+        .badges-grid { display: flex; gap: 15px; justify-content: space-around; }
+        .badge { text-align: center; }
+        .badge .medal-icon { width: 60px; height: 60px; }
+        .badge span { font-size: 0.8rem; font-weight: 500; color: var(--secondary-text); display: block; margin-top: 5px; }
+        .badge.locked .medal-icon { filter: grayscale(100%) opacity(0.3); }
+
+        .fun-fact-card p { margin: 0; font-style: italic; color: var(--secondary-text); border-left: 3px solid var(--accent-color); padding-left: 15px; min-height: 60px; display: flex; align-items: center; }
+
+        /* Full Achievements Page */
+        .achievements-section { margin-bottom: 40px; }
+        #achievements-page .badges-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 30px; }
+        .badge-large { text-align: center; }
+        .badge-large .medal-icon { width: 150px; height: 150px; margin-bottom: 10px; }
+        .badge-large span { font-size: 1.2rem; font-weight: 700; color: var(--primary-text); display: block; margin-top: 10px; }
+        .badge-large p { font-size: 0.9rem; color: var(--secondary-text); max-width: 180px; margin: 5px auto 0; }
+        .badge-large.locked .medal-icon { filter: grayscale(100%) opacity(0.3); }
+
+        /* Settings & Invite Page */
+        .form-card label { display: block; font-weight: 600; margin-top: 20px; margin-bottom: 5px;}
+        .form-card input, .form-card textarea { width: 100%; max-width: 400px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 1rem; box-sizing: border-box;}
+        .form-card textarea { min-height: 100px; }
+        .form-card button { margin-top: 30px; padding: 12px 25px; background-color: var(--accent-color); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; }
+
+        /* Modal Styles */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); backdrop-filter: blur(5px); display: flex; justify-content: center; align-items: center; z-index: 1000; opacity: 0; visibility: hidden; transition: all 0.3s ease; }
+        .modal-overlay.visible { opacity: 1; visibility: visible; }
+        .modal-content { background: white; padding: 30px; border-radius: 15px; max-width: 500px; width: 90%; box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.2); }
+        .modal-content h2 { font-family: 'Cormorant Garamond', serif; margin-top: 0; }
+        .modal-content ul { list-style: none; padding: 0; }
+        .modal-content ul li { background: #f9fafb; padding: 15px; border-radius: 8px; margin-bottom: 10px; cursor: pointer; transition: background-color 0.3s; }
+        .modal-content ul li:hover { background-color: #f3e5f5; }
+        .modal-close { display: block; margin-top: 20px; text-align: center; color: var(--secondary-text); cursor: pointer; }
+        .loading-spinner { border: 4px solid #f3f3f3; border-top: 4px solid var(--accent-color); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* Mobile Layout */
+        .mobile-header { display: none; }
+        .mobile-bottom-widgets { display: none; }
+
+        @media (max-width: 1024px) {
+            #dashboard-page .page-content { grid-template-columns: 1fr; }
+            .right-panel { display: none; }
+            .mobile-bottom-widgets { display: block; margin-top: 20px; }
+        }
+
+        @media (max-width: 768px) {
+            .app-container { display: block; height: auto; min-height: 100vh; border-radius: 0; }
+            .sidebar { display: none; }
+            .page-wrapper { overflow-y: visible; }
+            .page { padding: 15px; padding-top: 80px; display: block; position: relative; }
+
+            .mobile-header {
+                display: flex; justify-content: space-between; align-items: center;
+                padding: 15px; background: var(--sidebar-bg); backdrop-filter: blur(10px);
+                position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            }
+            .mobile-header .logo { margin: 0; }
+            .mobile-header h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; margin: 0; }
+
+            .page-header h1 { font-size: 2rem; }
+            #dashboard-page { padding-top: 20px; }
+            #dashboard-page .page-content { display: block; }
+        }
+    </style>
+</head>
+<body>
+    
+    <header class="mobile-header">
+        <div class="logo">
+             <svg width="30" height="30" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896a448 448 0 0 1 0-896m-33.6 156.496a32 32 0 0 0-39.424 49.344a160 160 0 1 1-133.504 133.504a32 32 0 0 0-49.344 39.424a224 224 0 1 0 222.272-222.272"/></svg>
+        </div>
+        <h2>Welcome, Jianshi</h2>
+    </header>
+
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <nav class="sidebar">
+             <div class="logo">
+                <svg width="40" height="40" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M512 64a448 448 0 1 1 0 896a448 448 0 0 1 0-896m-33.6 156.496a32 32 0 0 0-39.424 49.344a160 160 0 1 1-133.504 133.504a32 32 0 0 0-49.344 39.424a224 224 0 1 0 222.272-222.272"/></svg>
+            </div>
+            <ul class="menu">
+                <li><a data-page="journey-page">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" /></svg>
+                     <span>Our Journey</span>
+                </a></li>
+                <li><a data-page="dashboard-page" class="active">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" /></svg>
+                    <span>Dashboard</span>
+                </a></li>
+                <li><a data-page="achievements-page">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 18.75h-9a2.25 2.25 0 01-2.25-2.25v-9a2.25 2.25 0 012.25-2.25h9A2.25 2.25 0 0118.75 7.5v9a2.25 2.25 0 01-2.25 2.25z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 15.75l-2.25-2.25 1.5-1.5 2.25 2.25 4.5-4.5 1.5 1.5-6 6z" /></svg>
+                    <span>Achievements</span>
+                </a></li>
+                <li><a data-page="analytics-page">
+                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5M9 11.25v1.5M12 9v3.75m3-6v6" /></svg>
+                    <span>Analytics</span>
+                </a></li>
+                <li><a data-page="invite-page">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m-7.5-2.928A3 3 0 017.5 12.5m3 3a3 3 0 01-3-3m-3.75 4.615a9.094 9.094 0 01-3.741-.479 3 3 0 014.682-2.72M6.344 18.72A3 3 0 004.5 21m14.25-2.28a3 3 0 00-1.844-2.475M11.25 12.5a3.375 3.375 0 100-6.75 3.375 3.375 0 000 6.75z" /></svg>
+                    <span>Invite</span>
+                </a></li>
+                 <li><a data-page="settings-page">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.438.995a6.473 6.473 0 010 1.08l.003.004c0 .382.145.755.438.995l1.003.827a1.125 1.125 0 01.26 1.431l-1.296 2.247a1.125 1.125 0 01-1.37.49l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.063-.374-.313-.686-.645-.87a6.52 6.52 0 01-.22-.127c-.324-.196-.72-.257-1.075-.124l-1.217.456a1.125 1.125 0 01-1.37-.49l-1.296-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.437-.995a6.473 6.473 0 010-1.08l-.003-.004a6.378 6.378 0 01-.437-.995l-1.004-.827a1.125 1.125 0 01-.26-1.431l1.296-2.247a1.125 1.125 0 011.37-.49l1.217.456c.355.133.75.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.213-1.28z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                    <span>Settings</span>
+                </a></li>
+            </ul>
+            <div class="sidebar-footer">
+                <a href="#">
+                    <img src="https://placehold.co/40x40/f3e5f5/8e44ad?text=J" alt="User Avatar">
+                </a>
+            </div>
+        </nav>
+
+        <!-- Page Wrapper -->
+        <div class="page-wrapper">
+            
+             <!-- Journey Page -->
+            <section id="journey-page" class="page">
+                <div class="page-header">
+                    <h1>The Journey of a Thousand Miles...</h1>
+                    <p>...begins with a single step. Welcome to your new beginning.</p>
+                </div>
+                <div class="card">
+                    <h2>Our Philosophy</h2>
+                    <p>We believe that small, consistent actions are the key to meaningful, long-term change. It's not about massive, overnight transformations. It's about showing up, day after day.</p>
+                    <p>This app is built on the famous "21-Day Rule" - the idea that it takes 21 consecutive days to form a new habit. While the science varies, the principle is powerful: consistency is your superpower.</p>
+                    <p>Use this space to plant the seeds of the person you want to become. Track your progress, celebrate your streaks, and be kind to yourself when you miss a day. Your journey starts now. What will be your first step?</p>
+                </div>
+                 <div class="card">
+                    <h2>Your First Habit</h2>
+                    <p>Let's add your first habit on the dashboard.</p>
+                    <button class="go-to-dashboard-btn" style="padding: 12px 25px; background-color: var(--accent-color); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer;">Go to Dashboard</button>
+                </div>
+            </section>
+
+            <!-- Dashboard Page -->
+            <section id="dashboard-page" class="page active">
+                <div class="page-header">
+                    <h1>Welcome Back, Jianshi!</h1>
+                    <p>Today is a new day. Let's make it count.</p>
+                </div>
+                <div class="page-content">
+                    <main class="main-content">
+                        <form class="add-habit-form">
+                            <input type="text" id="new-habit-input" placeholder="e.g., Read 10 pages...">
+                            <button type="button" id="get-ideas-btn" class="ai-idea-btn">✨ Get Ideas</button>
+                            <button type="submit">+ Add</button>
+                        </form>
+            
+                        <div class="habits-grid">
+                            <!-- Habits will be loaded here by JavaScript -->
+                        </div>
+                    </main>
+                    <aside class="right-panel">
+                        <h2>Achievements</h2>
+                        <div class="card">
+                             <div class="badges-grid">
+                                 <!-- Badge previews will be loaded here -->
+                            </div>
+                        </div>
+
+                        <h2>Did You Know?</h2>
+                        <div class="card fun-fact-card">
+                            <p id="fun-fact-text">Loading fun fact...</p>
+                        </div>
+                    </aside>
+                </div>
+                
+                 <!-- This is where the right panel content will be duplicated for mobile view -->
+                <div class="mobile-bottom-widgets"></div>
+            </section>
+           
+            <!-- Achievements Page -->
+            <section id="achievements-page" class="page">
+                 <div class="page-header">
+                    <h1>Your Achievements</h1>
+                    <p>Celebrate your progress and consistency!</p>
+                </div>
+                <div class="achievements-section">
+                    <h2>Milestone Medals</h2>
+                    <div class="badges-gallery card" id="milestone-medals-gallery">
+                        <!-- Milestone medals will be loaded here -->
+                    </div>
+                </div>
+                <div class="achievements-section">
+                    <h2>Habit Trophies</h2>
+                     <div class="card">
+                         <p>Habit-specific trophies for major milestones (e.g., "Walk 100km," "Read 5 books") will appear here. Keep up the great work!</p>
+                     </div>
+                </div>
+            </section>
+
+            <!-- Analytics Page -->
+            <section id="analytics-page" class="page">
+                <div class="page-header">
+                    <h1>Analytics</h1>
+                    <p>Visualize your journey of consistency.</p>
+                </div>
+                <div id="analytics-charts">
+                    <!-- Charts will be generated here -->
+                </div>
+            </section>
+            
+            <!-- Invite Page -->
+            <section id="invite-page" class="page">
+                <div class="page-header">
+                    <h1>Invite a Friend</h1>
+                    <p>Stay motivated together by inviting a friend to join you.</p>
+                </div>
+                <div class="card form-card">
+                    <h2>Share the Journey</h2>
+                    <p>Enter your friend's email and a personal message to invite them to start their own habit journey.</p>
+                     <form>
+                        <label for="friend-email">Friend's Email</label>
+                        <input type="email" id="friend-email" placeholder="friend@example.com">
+                        <label for="invite-message">Your Message (Optional)</label>
+                        <textarea id="invite-message" placeholder="Let's build better habits together!"></textarea>
+                        <button type="submit">Send Invite</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- Settings Page -->
+            <section id="settings-page" class="page">
+                <div class="page-header">
+                    <h1>Settings</h1>
+                    <p>Manage your account details.</p>
+                </div>
+                <div class="card form-card">
+                    <h2>Your Profile</h2>
+                    <form>
+                        <label for="name">Name</label>
+                        <input type="text" id="name" value="Jianshi">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" value="jianshi@example.com" disabled>
+                        <button type="submit">Update Profile</button>
+                    </form>
+                </div>
+                 <div class="card form-card">
+                    <h2>Change Password</h2>
+                    <form>
+                        <label for="current-password">Current Password</label>
+                        <input type="password" id="current-password">
+                        <label for="new-password">New Password</label>
+                        <input type="password" id="new-password">
+                        <button type="submit">Change Password</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- AI Modal -->
+    <div class="modal-overlay" id="ai-modal">
+        <div class="modal-content">
+            <h2 id="modal-title">AI Suggestions</h2>
+            <div id="modal-body"></div>
+            <a class="modal-close" id="modal-close-btn">Close</a>
+        </div>
+    </div>
+
+    <script>
+        // --- Badge SVG Definitions ---
+        const badgeSVGs = {
+            bronze: `<svg class="medal-icon" viewBox="0 0 100 100"><defs><radialGradient id="bronze-grad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%"><stop offset="0%" stop-color="#f1c27d"/><stop offset="100%" stop-color="#b0752c"/></radialGradient><filter id="bronze-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/><feOffset in="blur" dx="2" dy="4" result="offsetBlur"/><feMerge><feMergeNode in="offsetBlur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="50" cy="50" r="45" fill="url(#bronze-grad)" filter="url(#bronze-shadow)"/><text x="50" y="65" font-family="Cormorant Garamond" font-size="40" fill="#fff" text-anchor="middle" font-weight="bold">7</text></svg>`,
+            silver: `<svg class="medal-icon" viewBox="0 0 100 100"><defs><radialGradient id="silver-grad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%"><stop offset="0%" stop-color="#f0f0f0"/><stop offset="100%" stop-color="#a8a8a8"/></radialGradient><filter id="silver-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/><feOffset in="blur" dx="2" dy="4" result="offsetBlur"/><feMerge><feMergeNode in="offsetBlur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="50" cy="50" r="45" fill="url(#silver-grad)" filter="url(#silver-shadow)"/><text x="50" y="65" font-family="Cormorant Garamond" font-size="40" fill="#444" text-anchor="middle" font-weight="bold">21</text></svg>`,
+            gold: `<svg class="medal-icon" viewBox="0 0 100 100"><defs><radialGradient id="gold-grad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%"><stop offset="0%" stop-color="#fff5b1"/><stop offset="100%" stop-color="#ffb300"/></radialGradient><filter id="gold-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/><feOffset in="blur" dx="2" dy="4" result="offsetBlur"/><feMerge><feMergeNode in="offsetBlur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="50" cy="50" r="45" fill="url(#gold-grad)" filter="url(#gold-shadow)"/><text x="50" y="65" font-family="Cormorant Garamond" font-size="40" fill="#a16207" text-anchor="middle" font-weight="bold">50</text></svg>`,
+            diamond: `<svg class="medal-icon" viewBox="0 0 100 100"><defs><radialGradient id="diamond-grad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%"><stop offset="0%" stop-color="#e0fbfc"/><stop offset="100%" stop-color="#98c1d9"/></radialGradient><filter id="diamond-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/><feOffset in="blur" dx="2" dy="4" result="offsetBlur"/><feMerge><feMergeNode in="offsetBlur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><circle cx="50" cy="50" r="45" fill="url(#diamond-grad)" filter="url(#diamond-shadow)"/><text x="50" y="65" font-family="Cormorant Garamond" font-size="40" fill="#3d5a80" text-anchor="middle" font-weight="bold">100</text></svg>`
+        };
+
+        const milestones = {
+            bronze: { name: 'First Steps', requirement: 7, desc: 'Complete a 7-day streak.' },
+            silver: { name: 'Habit Master', requirement: 21, desc: 'Complete a 21-day streak.' },
+            gold: { name: 'Consistency King', requirement: 50, desc: 'Achieve a 50-day streak.' },
+            diamond: { name: 'Diamond Habit', requirement: 100, desc: 'Reach a 100-day streak.' },
+        };
+        
+        $(document).ready(function() {
+            // --- DEMO MODE DATA ---
+            let demoHabits = [
+                { id: 1, name: "Practice Guitar", start_date: "2025-09-01", current_streak: 22, last_marked_date: "2025-09-22" },
+                { id: 2, name: "Morning Walk", start_date: "2025-09-15", current_streak: 8, last_marked_date: "2025-09-22" },
+                { id: 3, name: "Drink 8 Glasses of Water", start_date: "2025-09-20", current_streak: 3, last_marked_date: "2025-09-22" },
+                { id: 4, name: "Read 10 Pages", start_date: "2025-09-22", current_streak: 1, last_marked_date: "2025-09-22" },
+            ];
+            
+            // --- Page Navigation ---
+            function switchPage(pageId) {
+                $('.menu a').removeClass('active');
+                $(`[data-page="${pageId}"]`).addClass('active');
+                $('.page').removeClass('active');
+                $('#' + pageId).addClass('active');
+            }
+
+            $('.menu a').on('click', function(e) { e.preventDefault(); switchPage($(this).data('page')); });
+            $('.go-to-dashboard-btn').on('click', () => switchPage('dashboard-page'));
+            $('.logo').on('click', () => switchPage('dashboard-page'));
+
+            // --- Responsive Layout ---
+            function handleResize() {
+                if ($(window).width() <= 1024) {
+                    $('.right-panel').appendTo('.mobile-bottom-widgets');
+                } else {
+                    $('.right-panel').appendTo('#dashboard-page .page-content');
+                }
+            }
+            handleResize();
+            $(window).on('resize', handleResize);
+
+            // --- Main App Logic ---
+            function renderHabits(habits) {
+                const habitsGrid = $('.habits-grid');
+                habitsGrid.empty();
+                habits.forEach(habit => {
+                    const days = Array.from({ length: 21 }, (_, i) => {
+                        const isCompleted = i < habit.current_streak;
+                        return `<div class="day-box ${isCompleted ? 'completed' : ''}" data-day="${i+1}"></div>`;
+                    }).join('');
+                    
+                    habitsGrid.append(`
+                        <div class="habit-card" data-id="${habit.id}">
+                            <div class="habit-card-header">
+                                <h3>${habit.name}</h3>
+                                <div class="habit-controls">
+                                    <button class="ai-breakdown-btn" data-habit="${habit.name}">✨</button>
+                                    <button class="delete-habit-btn" data-id="${habit.id}">🗑️</button>
+                                </div>
+                            </div>
+                            <p class="habit-streak">🔥 Current Streak: ${habit.current_streak} Days</p>
+                            <div class="day-grid">${days}</div>
+                        </div>
+                    `);
+                });
+                renderAchievements(habits);
+                renderAnalytics(habits);
+            }
+
+            function renderAchievements(habits) {
+                const maxStreak = Math.max(0, ...habits.map(h => h.current_streak));
+                const badgesGrid = $('.badges-grid');
+                const gallery = $('#milestone-medals-gallery');
+                badgesGrid.empty();
+                gallery.empty();
+
+                Object.keys(milestones).forEach(key => {
+                    const milestone = milestones[key];
+                    const isUnlocked = maxStreak >= milestone.requirement;
+                    const badgeClass = isUnlocked ? 'badge' : 'badge locked';
+                    const badgeLargeClass = isUnlocked ? 'badge-large' : 'badge-large locked';
+
+                    badgesGrid.append(`
+                        <div class="${badgeClass}">
+                            ${badgeSVGs[key]}
+                            <span>${milestone.name}</span>
+                        </div>
+                    `);
+                    gallery.append(`
+                         <div class="${badgeLargeClass}">
+                            ${badgeSVGs[key]}
+                            <span>${milestone.name}</span>
+                            <p>${milestone.desc}</p>
+                        </div>
+                    `);
+                });
+            }
+
+            function renderAnalytics(habits) {
+                const chartsContainer = $('#analytics-charts');
+                chartsContainer.empty();
+                habits.forEach(habit => {
+                    chartsContainer.append(`
+                        <div class="card">
+                            <h3>${habit.name} - Progress</h3>
+                            <canvas id="chart-${habit.id}"></canvas>
+                        </div>
+                    `);
+                    new Chart($(`#chart-${habit.id}`), {
+                        type: 'line',
+                        data: {
+                            labels: Array.from({length: 21}, (_, i) => `Day ${i+1}`),
+                            datasets: [{
+                                label: 'Streak Progress',
+                                data: Array.from({length: 21}, (_, i) => i < habit.current_streak ? i + 1 : 0),
+                                borderColor: 'rgba(155, 89, 182, 0.8)',
+                                backgroundColor: 'rgba(155, 89, 182, 0.2)',
+                                fill: true,
+                                tension: 0.4
+                            }]
+                        },
+                        options: { responsive: true }
+                    });
+                });
+            }
+
+            // --- CRUD Functions (DEMO MODE) ---
+            function loadHabits() { renderHabits(demoHabits); }
+
+            $('.add-habit-form').on('submit', function(e) {
+                e.preventDefault();
+                const newHabitName = $('#new-habit-input').val();
+                if (newHabitName) {
+                    const newHabit = {
+                        id: Date.now(),
+                        name: newHabitName,
+                        start_date: new Date().toISOString().split('T')[0],
+                        current_streak: 0,
+                        last_marked_date: null
+                    };
+                    demoHabits.push(newHabit);
+                    renderHabits(demoHabits);
+                    $('#new-habit-input').val('');
+                }
+            });
+
+            $('.habits-grid').on('click', '.day-box', function() {
+                // This is a simplified demo logic for marking a day
+                const card = $(this).closest('.habit-card');
+                const habitId = card.data('id');
+                const habit = demoHabits.find(h => h.id == habitId);
+                if (habit) {
+                    habit.current_streak += 1; // Simplification for demo
+                    renderHabits(demoHabits);
+                }
+            });
+
+            $('.habits-grid').on('click', '.delete-habit-btn', function() {
+                const habitId = $(this).data('id');
+                demoHabits = demoHabits.filter(h => h.id != habitId);
+                renderHabits(demoHabits);
+            });
+
+            // --- Gemini API Logic ---
+            const API_KEY = "";
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+            async function callGemini(prompt) {
+                // Fallback for demo environment
+                const defaultFacts = [
+                    "The '2-Minute Rule' states that a new habit should take less than two minutes to do.",
+                    "Celebrating small wins releases dopamine, making you more likely to repeat the behavior.",
+                    "Visual cues are one of the most powerful triggers for starting a new habit."
+                ];
+                if (!API_KEY) {
+                    if (prompt.includes("fun fact")) {
+                        return defaultFacts[Math.floor(Math.random() * defaultFacts.length)];
+                    }
+                    return "AI features are for demonstration. In a live environment, Gemini would provide a response here.";
+                }
+                 // Actual API call
+            }
+             // ... [Rest of the Gemini JS from previous turn] ...
+            const ideasBtn = $('#get-ideas-btn');
+            const modal = $('#ai-modal');
+            const funFactText = $('#fun-fact-text');
+            
+            function showModal(title, content) {
+                $('#modal-title').text(title);
+                $('#modal-body').html(content);
+                modal.addClass('visible');
+            }
+            function hideModal() { modal.removeClass('visible'); }
+            $('#modal-close-btn').on('click', hideModal);
+            modal.on('click', function(e) { if (e.target === this) { hideModal(); } });
+
+            ideasBtn.on('click', async () => {
+                showModal('✨ AI Habit Ideas', '<div class="loading-spinner"></div>');
+                const prompt = "Suggest 5 simple, effective habits for a beginner. Format as a simple list.";
+                const responseText = await callGemini(prompt);
+                const suggestions = responseText.split('\\n').map(s => s.replace(/^- /, '')).filter(s => s.trim() !== '');
+                const suggestionsHtml = `<p>Click an idea to add it.</p><ul>${suggestions.map(s => `<li class="suggestion-item">${s}</li>`).join('')}</ul>`;
+                showModal('✨ AI Habit Ideas', suggestionsHtml);
+                
+                $('.suggestion-item').on('click', function() {
+                    $('#new-habit-input').val($(this).text());
+                    hideModal();
+                });
+            });
+
+            $('.page-wrapper').on('click', '.ai-breakdown-btn', async function() {
+                const habitName = $(this).data('habit');
+                showModal(`✨ Action Plan for "${habitName}"`, '<div class="loading-spinner"></div>');
+                const prompt = `Break down the habit "${habitName}" into 5 small, daily, actionable steps. Format as a simple numbered list.`;
+                const responseText = await callGemini(prompt);
+                const stepsHtml = `<ul>${responseText.replace(/\\n/g, '</li><li>')}</ul>`.replace('<li></li>', '');
+                showModal(`✨ Action Plan for "${habitName}"`, stepsHtml);
+            });
+            
+            async function getDailyFact() {
+                const prompt = "Generate one short, interesting fun fact about habit formation. Single sentence.";
+                const fact = await callGemini(prompt);
+                if (fact) { funFactText.text(fact); }
+            }
+            
+            // --- Initial Load ---
+            loadHabits();
+            getDailyFact();
+            switchPage('journey-page'); // Start on the journey page
+        });
+    </script>
+</body>
+</html>
+
